@@ -1,0 +1,121 @@
+import {
+  atlasRegions,
+  cactusSpecies,
+  familyGroups,
+  speciesDetails,
+  type AtlasRegion,
+  type CactusSpecies,
+  type FamilyEntry,
+  type RegionId,
+  type SpeciesDetail,
+} from "./atlas-data";
+
+export type AtlasMode = "family" | "region";
+
+export type FamilyRecord = {
+  family: FamilyEntry;
+  groupId: string;
+  groupTitle: string;
+};
+
+export type SpeciesItem = {
+  species: CactusSpecies;
+  detail: SpeciesDetail;
+};
+
+export type ReturnTarget =
+  | { mode: "family"; familySlug: string }
+  | { mode: "region"; regionId: RegionId };
+
+export const defaultFamilySlug = "cactaceae";
+export const defaultRegionId: RegionId = "mexico-central-america";
+
+export const allFamilies: FamilyRecord[] = familyGroups.flatMap((group) =>
+  group.families.map((family) => ({
+    family,
+    groupId: group.id,
+    groupTitle: group.title,
+  })),
+);
+
+export const allGeneraCount = allFamilies.reduce((total, item) => total + item.family.genera.length, 0);
+
+export const speciesItems: SpeciesItem[] = cactusSpecies.map((species) => ({
+  species,
+  detail: speciesDetails[species.id],
+}));
+
+export const speciesByScientific = new Map(cactusSpecies.map((species) => [species.scientific, species]));
+
+export const speciesByGenus = new Map<string, CactusSpecies[]>();
+
+for (const species of cactusSpecies) {
+  const list = speciesByGenus.get(species.genus) ?? [];
+  list.push(species);
+  speciesByGenus.set(species.genus, list);
+}
+
+export function familyHref(slug: string) {
+  return `/families/${slug}`;
+}
+
+export function regionHref(id: RegionId) {
+  return `/regions/${id}`;
+}
+
+export function speciesHref(id: string) {
+  return `/species/${id}`;
+}
+
+export function getFamilyRecord(slug: string) {
+  return allFamilies.find((item) => item.family.slug === slug);
+}
+
+export function getFamilyRecordOrDefault(slug = defaultFamilySlug) {
+  return getFamilyRecord(slug) ?? allFamilies[0];
+}
+
+export function getRegion(id: string): AtlasRegion | undefined {
+  return atlasRegions.find((region) => region.id === id);
+}
+
+export function getRegionOrDefault(id: string = defaultRegionId) {
+  return getRegion(id) ?? atlasRegions[0];
+}
+
+export function getSpeciesItem(id: string) {
+  return speciesItems.find((item) => item.species.id === id);
+}
+
+export function resolveReturnTarget(from: string | undefined, speciesId?: string): ReturnTarget {
+  if (from?.startsWith("family:")) {
+    const familySlug = from.slice("family:".length);
+    if (getFamilyRecord(familySlug)) return { mode: "family", familySlug };
+  }
+
+  if (from?.startsWith("region:")) {
+    const regionId = from.slice("region:".length);
+    const region = getRegion(regionId);
+    if (region) return { mode: "region", regionId: region.id };
+  }
+
+  if (speciesId) {
+    const containingRegion = atlasRegions.find((region) => region.speciesIds.includes(speciesId));
+    if (containingRegion) return { mode: "region", regionId: containingRegion.id };
+
+    const item = getSpeciesItem(speciesId);
+    const family = item ? allFamilies.find((record) => record.family.family === item.detail.family) : undefined;
+    if (family) return { mode: "family", familySlug: family.family.slug };
+  }
+
+  return { mode: "region", regionId: defaultRegionId };
+}
+
+export function returnTargetHref(target: ReturnTarget) {
+  return target.mode === "family" ? familyHref(target.familySlug) : regionHref(target.regionId);
+}
+
+export function returnTargetLabel(target: ReturnTarget) {
+  if (target.mode === "family") return getFamilyRecordOrDefault(target.familySlug).family.common;
+  return getRegionOrDefault(target.regionId).title;
+}
