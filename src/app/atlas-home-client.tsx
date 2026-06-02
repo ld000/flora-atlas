@@ -1,143 +1,189 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useRef, useState, type MouseEventHandler, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEventHandler, type ReactNode } from "react";
 import { atlasRegions, cactusSpecies, type AtlasRegion, type RegionId } from "./atlas-data";
 import { defaultRegionId, regionHref } from "./atlas-model";
+import { regionDossierPhotos, type RegionDossierPhoto } from "./region-dossier-photos";
 
 const regionMapStyles: Record<RegionId, { label: string; fill: string; stroke: string; soft: string }> = {
   "north-america": {
     label: "北美荒漠与山麓",
-    fill: "#e6cf93",
-    stroke: "#f4d994",
-    soft: "#8b6f30",
+    fill: "#f0c25c",
+    stroke: "#fff1b3",
+    soft: "#87651d",
   },
   "mexico-central-america": {
     label: "墨西哥与中美干灌丛",
-    fill: "#8c9271",
-    stroke: "#f6f1da",
-    soft: "#41532e",
+    fill: "#ffbd38",
+    stroke: "#fff7c6",
+    soft: "#76511a",
   },
   "south-america": {
     label: "南美干谷与海岸雾漠",
-    fill: "#8eb1b1",
-    stroke: "#79a7b0",
-    soft: "#3f7180",
+    fill: "#72cfd2",
+    stroke: "#c8fbf2",
+    soft: "#2f7d86",
   },
   "southern-africa": {
     label: "南部非洲冬雨区与卡鲁",
-    fill: "#d7b85f",
-    stroke: "#d9bd69",
-    soft: "#806831",
+    fill: "#efc447",
+    stroke: "#fff0a2",
+    soft: "#7d6420",
   },
   "east-africa-arabia": {
     label: "东非、阿拉伯与撒哈拉旱地",
-    fill: "#d98d5f",
-    stroke: "#c66642",
-    soft: "#8e4632",
+    fill: "#ee8350",
+    stroke: "#ffd4b8",
+    soft: "#93412c",
   },
   "madagascar-socotra": {
     label: "马达加斯加与索科特拉岛屿干林",
-    fill: "#d3c1a0",
-    stroke: "#d6bf94",
-    soft: "#705d42",
+    fill: "#e6c180",
+    stroke: "#ffe4b5",
+    soft: "#725935",
   },
   "central-asia-china": {
     label: "中亚与中国西北盐碱沙地",
-    fill: "#9ab7bd",
-    stroke: "#7aa2aa",
-    soft: "#4f7880",
+    fill: "#77c5d5",
+    stroke: "#c8f3f8",
+    soft: "#407987",
   },
   "mediterranean-coasts": {
     label: "地中海、海岸沙地与干热荒漠地",
-    fill: "#b9c981",
-    stroke: "#d8e4a6",
-    soft: "#66783b",
+    fill: "#d6e36a",
+    stroke: "#f3ffc2",
+    soft: "#6b7d35",
   },
 };
 
-const regionDossierStats: Record<
+const regionDossiers: Record<
   RegionId,
   {
-    area: string;
+    extent: string;
+    basis: string;
     climateType: string;
     elevation: string;
     rainfall: string;
     warmMonth: string;
     coolMonth: string;
+    traits: [string, string, string, string];
   }
 > = {
   "north-america": {
-    area: "310 万 km²",
+    extent: "约 86 万 km²",
+    basis: "Sonoran / Mojave / Chihuahuan deserts",
     climateType: "温带荒漠",
     elevation: "0-2,500 m",
-    rainfall: "80-450 mm",
+    rainfall: "75-500 mm",
     warmMonth: "26-39 °C",
     coolMonth: "0-14 °C",
+    traits: ["柱状仙人掌", "桶状强刺", "硬叶莲座", "雨后短命草本"],
   },
   "mexico-central-america": {
-    area: "1,250 万 km²",
-    climateType: "干热带半干旱",
+    extent: "约 49 万 km²",
+    basis: "Mexican matorral + dry forests",
+    climateType: "热带-亚热带干灌丛",
     elevation: "0-2,000 m",
-    rainfall: "150-800 mm",
+    rainfall: "250-900 mm",
     warmMonth: "28-34 °C",
     coolMonth: "12-18 °C",
+    traits: ["石灰岩球体", "活岩拟态", "团扇节片", "块茎休眠"],
   },
   "south-america": {
-    area: "420 万 km²",
-    climateType: "雾润干谷",
+    extent: "约 76 万 km²",
+    basis: "Atacama / Sechura / High & Low Monte",
+    climateType: "雾漠与雨影干谷",
     elevation: "0-3,200 m",
-    rainfall: "20-600 mm",
+    rainfall: "0-600 mm",
     warmMonth: "22-30 °C",
     coolMonth: "8-16 °C",
+    traits: ["雾水利用", "低姿态球体", "岩坡灌丛", "糙毛短生草本"],
   },
   "southern-africa": {
-    area: "180 万 km²",
+    extent: "约 65 万 km²",
+    basis: "Namib / Succulent Karoo / Nama-Gariep Karoo",
     climateType: "冬雨半干旱",
     elevation: "0-1,800 m",
-    rainfall: "80-350 mm",
+    rainfall: "20-350 mm",
     warmMonth: "24-32 °C",
     coolMonth: "6-13 °C",
+    traits: ["叶窗", "砾石拟态", "冬雨节律", "雾水补给"],
   },
   "east-africa-arabia": {
-    area: "1,900 万 km²",
-    climateType: "热带荒漠",
+    extent: "约 1,160 万 km²",
+    basis: "Sahara + Arabian deserts + Horn drylands",
+    climateType: "热带荒漠与旱灌丛",
     elevation: "0-2,700 m",
-    rainfall: "25-300 mm",
+    rainfall: "0-500 mm",
     warmMonth: "30-42 °C",
     coolMonth: "10-20 °C",
+    traits: ["膨大茎基", "乳汁防御", "树脂防御", "落叶避旱"],
   },
   "madagascar-socotra": {
-    area: "95 万 km²",
-    climateType: "岛屿季旱林",
+    extent: "约 28 万 km²",
+    basis: "Madagascar drylands + Socotra xeric shrublands",
+    climateType: "岛屿季旱林与刺林",
     elevation: "0-1,500 m",
-    rainfall: "250-900 mm",
+    rainfall: "150-1,500 mm",
     warmMonth: "27-33 °C",
     coolMonth: "16-22 °C",
+    traits: ["刺状短枝", "瓶状树干", "岛屿特有", "块根藤本"],
   },
   "central-asia-china": {
-    area: "1,100 万 km²",
+    extent: "约 366 万 km²",
+    basis: "Taklimakan / Gobi / Alashan / Central Asian deserts",
     climateType: "大陆性盐碱荒漠",
     elevation: "200-3,500 m",
     rainfall: "50-250 mm",
     warmMonth: "24-36 °C",
     coolMonth: "-18-6 °C",
+    traits: ["耐盐排盐", "同化枝", "深根固沙", "戈壁冲积扇"],
   },
   "mediterranean-coasts": {
-    area: "520 万 km²",
+    extent: "约 121 万 km²",
+    basis: "Mediterranean woodlands, scrub, dry steppe, islands",
     climateType: "地中海夏旱",
     elevation: "0-1,600 m",
     rainfall: "200-700 mm",
     warmMonth: "24-32 °C",
     coolMonth: "6-14 °C",
+    traits: ["夏旱休眠", "海岸固沙", "盐腺/耐盐", "干热扰动地"],
   },
 };
 
 const regionById = new Map(atlasRegions.map((region) => [region.id, region]));
-const longitudeTicks = ["150°W", "120°W", "90°W", "60°W", "30°W", "0°", "30°E", "60°E", "90°E", "120°E"];
-const latitudeTicks = ["60°N", "30°N", "0°", "30°S", "60°S"];
 const homeMapZoomScales = [1, 1.12, 1.26] as const;
 type HomeMapLayer = "terrain" | "outline";
+
+function projectHomeLongitude(longitude: number) {
+  return Number((((longitude + 180) / 360) * 960).toFixed(1));
+}
+
+function projectHomeLatitude(latitude: number) {
+  return Number((((90 - latitude) / 180) * 520).toFixed(1));
+}
+
+const longitudeTicks = [
+  { label: "150°W", longitude: -150 },
+  { label: "120°W", longitude: -120 },
+  { label: "90°W", longitude: -90 },
+  { label: "60°W", longitude: -60 },
+  { label: "30°W", longitude: -30 },
+  { label: "0°", longitude: 0 },
+  { label: "30°E", longitude: 30 },
+  { label: "60°E", longitude: 60 },
+  { label: "90°E", longitude: 90 },
+  { label: "120°E", longitude: 120 },
+].map((tick) => ({ ...tick, x: projectHomeLongitude(tick.longitude) }));
+
+const latitudeTicks = [
+  { label: "60°N", latitude: 60 },
+  { label: "30°N", latitude: 30 },
+  { label: "0°", latitude: 0 },
+  { label: "30°S", latitude: -30 },
+  { label: "60°S", latitude: -60 },
+].map((tick) => ({ ...tick, y: projectHomeLatitude(tick.latitude) }));
 
 function Icon({
   children,
@@ -308,9 +354,9 @@ function MetricTile({
   value: string;
 }) {
   return (
-    <div className="min-w-0 border-r border-[#d9ddd6] px-3 last:border-r-0">
+    <div className="min-w-0 border-b border-[#d9ddd6] px-3 py-2 last:border-b-0 sm:border-b-0 sm:border-r sm:py-0 sm:last:border-r-0">
       <dt className="text-[11px] leading-4 text-[#6b746f]">{label}</dt>
-      <dd className="mt-1 truncate text-sm font-semibold text-[#1f2d28]">{value}</dd>
+      <dd className="mt-1 text-sm font-semibold leading-5 text-[#1f2d28]">{value}</dd>
     </div>
   );
 }
@@ -339,86 +385,113 @@ function TraitChip({ icon, children }: { icon: ReactNode; children: ReactNode })
   return (
     <span className="inline-flex min-w-0 items-center gap-2 border border-[#dde1da] bg-white px-3 py-1.5 text-xs text-[#3c4742]">
       <span className="text-[#66776e]">{icon}</span>
-      <span className="truncate">{children}</span>
+      <span className="min-w-0 leading-4">{children}</span>
     </span>
   );
 }
 
-function MiniMap({ selectedRegionId }: { selectedRegionId: RegionId }) {
-  return (
-    <svg viewBox="0 0 960 520" aria-hidden="true" className="h-full w-full bg-[#f4f3ed]">
-      <rect width="960" height="520" fill="#f4f3ed" />
-      <image href="/world-map-base.svg" x="0" y="0" width="960" height="520" preserveAspectRatio="xMidYMid meet" opacity="0.72" />
-      {atlasRegions.map((region) => {
-        const active = region.id === selectedRegionId;
-        const style = regionMapStyles[region.id];
-        return (
-          <path
-            key={region.id}
-            d={region.map.path}
-            fill={active ? style.soft : "#cfd5cc"}
-            stroke={active ? "#153629" : "#aeb8ae"}
-            strokeWidth={active ? 7 : 1.2}
-            opacity={active ? 0.88 : 0.28}
-          />
-        );
-      })}
-    </svg>
-  );
-}
+function RegionPhotoCarousel({ photos, regionTitle }: { photos: RegionDossierPhoto[]; regionTitle: string }) {
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const currentPhoto = photos[photoIndex] ?? photos[0];
 
-function RegionPhoto({ region }: { region: AtlasRegion }) {
+  useEffect(() => {
+    if (photos.length <= 1 || isPaused) {
+      return;
+    }
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setPhotoIndex((current) => (current + 1) % photos.length);
+    }, 5200);
+
+    return () => window.clearInterval(timer);
+  }, [isPaused, photos.length]);
+
+  function showPreviousPhoto() {
+    setPhotoIndex((current) => (current - 1 + photos.length) % photos.length);
+  }
+
+  function showNextPhoto() {
+    setPhotoIndex((current) => (current + 1) % photos.length);
+  }
+
+  function resumeAfterFocusLeaves(event: FocusEvent<HTMLElement>) {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setIsPaused(false);
+    }
+  }
+
   return (
-    <figure className="relative aspect-[16/7] shrink-0 overflow-hidden border border-[#d6dbd4] bg-[#e7e6dc]">
-      <Image
-        src="/region-dossier-arid-landscape.png"
-        alt={`${region.title}山地旱生灌丛景观参考图`}
-        width={1440}
-        height={810}
-        priority
-        sizes="(min-width: 1024px) 420px, 100vw"
-        className="h-full w-full object-cover"
-      />
-      <div className="absolute bottom-3 right-3 h-20 w-32 overflow-hidden border border-[#d6dbd4] bg-[#f4f3ed] shadow-[0_10px_24px_rgba(24,35,31,0.22)] sm:h-24 sm:w-40">
-        <MiniMap selectedRegionId={region.id} />
+    <figure
+      className="shrink-0 overflow-hidden border border-[#d6dbd4] bg-[#e7e6dc]"
+      onBlur={resumeAfterFocusLeaves}
+      onFocus={() => setIsPaused(true)}
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+    >
+      <div className="relative aspect-[16/7]">
+        <Image
+          key={currentPhoto.src}
+          src={currentPhoto.src}
+          alt={currentPhoto.alt}
+          width={1280}
+          height={720}
+          priority
+          sizes="(min-width: 1024px) 420px, 100vw"
+          className="h-full w-full object-cover"
+        />
+        <div className="absolute inset-x-3 top-3 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={showPreviousPhoto}
+            aria-label={`查看${regionTitle}上一张真实照片`}
+            className="grid size-8 place-items-center border border-white/70 bg-[#1f2d28]/70 text-white shadow-sm backdrop-blur transition hover:bg-[#1f2d28]/86 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <ChevronIcon direction="left" />
+          </button>
+          <button
+            type="button"
+            onClick={showNextPhoto}
+            aria-label={`查看${regionTitle}下一张真实照片`}
+            className="grid size-8 place-items-center border border-white/70 bg-[#1f2d28]/70 text-white shadow-sm backdrop-blur transition hover:bg-[#1f2d28]/86 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <ChevronIcon direction="right" />
+          </button>
+        </div>
+        <div className="absolute left-1/2 top-3 -translate-x-1/2 border border-white/60 bg-[#1f2d28]/70 px-2 py-1 font-mono text-[11px] leading-none text-white shadow-sm backdrop-blur">
+          {String(photoIndex + 1).padStart(2, "0")} / {String(photos.length).padStart(2, "0")}
+        </div>
+        <div className="absolute bottom-3 left-3 flex gap-1.5">
+          {photos.map((photo, index) => (
+            <button
+              key={photo.src}
+              type="button"
+              onClick={() => setPhotoIndex(index)}
+              aria-label={`查看${regionTitle}照片 ${index + 1} / ${photos.length}`}
+              aria-pressed={index === photoIndex}
+              className={`size-2.5 rounded-full border border-white/80 shadow-sm transition ${
+                index === photoIndex ? "bg-white" : "bg-[#1f2d28]/54 hover:bg-white/70"
+              }`}
+            />
+          ))}
+        </div>
       </div>
+      <figcaption className="grid min-h-9 grid-cols-[minmax(0,1fr)_minmax(92px,auto)] items-center gap-3 border-t border-[#d6dbd4] bg-[#fbfaf4] px-3 py-2 text-[11px] leading-4 text-[#5f6d66]">
+        <span className="min-w-0 truncate font-medium text-[#34423c]">{currentPhoto.caption}</span>
+        <a
+          href={currentPhoto.source}
+          target="_blank"
+          rel="noreferrer"
+          className="min-w-0 truncate text-right text-[#6b746f] underline-offset-2 hover:text-[#285b47] hover:underline"
+        >
+          {currentPhoto.credit} · {currentPhoto.license}
+        </a>
+      </figcaption>
     </figure>
-  );
-}
-
-function MapChromeLabel({
-  x,
-  y,
-  children,
-  active,
-}: {
-  x: number;
-  y: number;
-  children: ReactNode;
-  active: boolean;
-}) {
-  return (
-    <g className="hidden md:block">
-      <rect
-        x={x - (active ? 73 : 58)}
-        y={y - 17}
-        width={active ? 146 : 116}
-        height="29"
-        rx="2"
-        fill={active ? "#20342d" : "#f7f6ef"}
-        stroke={active ? "#ffffff" : "#cdd6cf"}
-        strokeWidth={active ? 1.4 : 0.9}
-        opacity={active ? 0.96 : 0.9}
-      />
-      <text
-        x={x}
-        y={y + 2}
-        textAnchor="middle"
-        className={`fill-current text-[11px] font-semibold ${active ? "text-white" : "text-[#2d3a35]"}`}
-      >
-        {children}
-      </text>
-    </g>
   );
 }
 
@@ -449,7 +522,7 @@ function InteractiveHomeMap({
           priority
           unoptimized
           sizes="(min-width: 1024px) 1067px, 100vw"
-          className={`h-full w-full ${showingTerrain ? "object-fill" : "bg-[#153d3d] object-fill opacity-90"}`}
+          className={`h-full w-full object-fill ${showingTerrain ? "" : "bg-[#153d3d] opacity-90"}`}
         />
       </div>
       <div className="absolute left-[31px] top-[31px] z-20">
@@ -472,20 +545,25 @@ function InteractiveHomeMap({
         <InfoIcon />
       </div>
 
-      <div className="absolute left-[28px] top-[4px] z-10 hidden w-[calc(100%-56px)] justify-around px-8 text-[10px] text-[#66736c] lg:flex">
+      <div className="pointer-events-none absolute inset-x-[17px] top-[4px] z-10 hidden h-3 font-mono text-[9px] text-[#6d766f] lg:block">
         {longitudeTicks.map((tick) => (
-          <span key={tick}>{tick}</span>
+          <span key={tick.label} className="absolute -translate-x-1/2" style={{ left: `${(tick.x / 960) * 100}%` }}>
+            {tick.label}
+          </span>
         ))}
       </div>
 
-      <div className="absolute left-0 top-[96px] z-10 hidden h-[calc(100%-186px)] flex-col justify-around text-[10px] text-[#66736c] lg:flex">
+      <div className="pointer-events-none absolute left-0 top-[17px] z-10 hidden h-[calc(100%-34px)] w-6 font-mono text-[9px] text-[#6d766f] lg:block">
         {latitudeTicks.map((tick) => (
-          <span key={tick}>{tick}</span>
+          <span key={tick.label} className="absolute -translate-y-1/2" style={{ top: `${(tick.y / 520) * 100}%` }}>
+            {tick.label}
+          </span>
         ))}
       </div>
 
       <svg
         viewBox="0 0 960 520"
+        preserveAspectRatio="none"
         aria-label="万植图谱沙生植物专题交互地图"
         className="absolute inset-[17px] z-10 block h-[calc(100%-34px)] w-[calc(100%-34px)]"
       >
@@ -493,6 +571,9 @@ function InteractiveHomeMap({
           <filter id="home-map-soften">
             <feGaussianBlur stdDeviation="0.35" />
           </filter>
+          <mask id="home-map-land-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="960" height="520" style={{ maskType: "alpha" }}>
+            <image href="/world-map-land-mask.png" x="0" y="0" width="960" height="520" preserveAspectRatio="none" />
+          </mask>
         </defs>
 
         <g transform={zoomTransform}>
@@ -510,16 +591,16 @@ function InteractiveHomeMap({
             />
           ) : null}
 
-          <g opacity={showingTerrain ? 0.2 : 0.28} stroke="#e6eadc" strokeWidth="0.65">
-            {Array.from({ length: 9 }, (_, index) => (
-              <path key={`home-v-${index}`} d={`M${96 + index * 96} 35V486`} />
+          <g opacity={showingTerrain ? 0.16 : 0.24} stroke="#f1ead7" strokeWidth="0.52">
+            {longitudeTicks.map((tick) => (
+              <path key={`home-v-${tick.label}`} d={`M${tick.x} 0V520`} />
             ))}
-            {Array.from({ length: 5 }, (_, index) => (
-              <path key={`home-h-${index}`} d={`M52 ${86 + index * 82}H908`} />
+            {latitudeTicks.map((tick) => (
+              <path key={`home-h-${tick.label}`} d={`M0 ${tick.y}H960`} />
             ))}
           </g>
 
-          {atlasRegions.map((region, index) => {
+          {atlasRegions.map((region) => {
             const active = region.id === selectedRegionId;
             const style = regionMapStyles[region.id];
 
@@ -541,83 +622,64 @@ function InteractiveHomeMap({
                   }
                 }}
               >
-                <path
-                  d={region.map.path}
-                  fill="none"
-                  stroke="#fff7df"
-                  strokeWidth={active ? 6.2 : 4.8}
-                  opacity={active ? 0.3 : 0}
-                  className="pointer-events-none transition duration-200 group-hover:opacity-40 group-focus-visible:opacity-75"
-                />
-                <path
-                  d={region.map.path}
-                  fill={style.fill}
-                  stroke={active ? "#ffffff" : style.stroke}
-                  strokeWidth={active ? 4.2 : 1.9}
-                  opacity={active ? 0.56 : 0.32}
-                  className="pointer-events-none transition duration-200 group-hover:opacity-60 group-focus-visible:opacity-75"
-                />
-                <path
-                  d={region.map.path}
-                  fill="none"
-                  stroke={active ? "#1e2e28" : style.soft}
-                  strokeWidth={active ? 1.9 : 1.1}
-                  opacity={active ? 0.92 : 0.68}
-                  className="pointer-events-none"
+                <g mask="url(#home-map-land-mask)">
+                  <path
+                    d={region.map.path}
+                    fill={style.fill}
+                    fillRule="nonzero"
+                    stroke="none"
+                    opacity={active ? 0.98 : 0.34}
+                    className="pointer-events-none transition duration-200 group-hover:opacity-[0.64] group-focus-visible:opacity-[0.72]"
+                  />
+                  <path
+                    d={region.map.path}
+                    fill="none"
+                    stroke={active ? "#fff4d8" : style.stroke}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={active ? 5.2 : 1.1}
+                    opacity={active ? 0.98 : 0.45}
+                    className="pointer-events-none transition duration-200 group-hover:opacity-75 group-focus-visible:opacity-80"
+                  />
+                  <path
+                    d={region.map.path}
+                    fill="none"
+                    stroke={active ? "#20342d" : style.soft}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={active ? 1.5 : 0.45}
+                    opacity={active ? 0.58 : 0.24}
+                    className="pointer-events-none"
+                  />
+                </g>
+                <circle
+                  cx={region.map.markerX}
+                  cy={region.map.markerY}
+                  r={active ? 7.5 : 4.4}
+                  fill={active ? "#20342d" : "#f7f3e7"}
+                  opacity={active ? 0.96 : 0.72}
+                  stroke={active ? "#fff5c5" : "#26342f"}
+                  strokeWidth={active ? 2.4 : 0.9}
+                  className="transition group-hover:opacity-100 group-focus-visible:opacity-100"
                 />
                 <circle
                   cx={region.map.markerX}
                   cy={region.map.markerY}
-                  r={active ? 18 : 13}
-                  fill={active ? "#f8f7ef" : "#f7f6ef"}
-                  stroke={active ? "#20342d" : "#738077"}
-                  strokeWidth={active ? 3.3 : 1.4}
-                  className="transition"
+                  r={active ? 2.7 : 1.7}
+                  fill={active ? style.stroke : style.fill}
+                  className="pointer-events-none"
                 />
-                <text
-                  x={region.map.markerX}
-                  y={region.map.markerY + 4}
-                  textAnchor="middle"
-                  className="pointer-events-none fill-[#1f2d28] text-[12px] font-bold"
-                >
-                  {String(index + 1).padStart(2, "0")}
-                </text>
-                <MapChromeLabel x={region.map.labelX} y={region.map.labelY} active={active}>
-                  {style.label}
-                </MapChromeLabel>
                 <path
                   d={region.map.path}
                   fill="rgba(255,255,255,0.001)"
+                  fillRule="nonzero"
                   stroke="transparent"
-                  strokeWidth="10"
+                  strokeWidth="3"
                   className="transition group-hover:fill-white/[0.05] group-focus-visible:fill-white/[0.08] group-focus-visible:stroke-white/70"
                 />
               </g>
             );
           })}
-        </g>
-
-        <g className="pointer-events-none">
-          <rect x="788" y="395" width="134" height="80" rx="3" fill="#1d2f2a" stroke="#d5dccb" opacity="0.78" />
-          <text x="804" y="416" className="fill-white text-[12px] font-semibold">
-            生物气候带（简化）
-          </text>
-          {[
-            ["球干荒漠", "#d98d5f"],
-            ["干旱峡漠", "#d7b85f"],
-            ["半干旱", "#b9c981"],
-            ["干热季风/熔岩旱原", "#9ab7bd"],
-          ].map(([label, color], index) => (
-            <g key={label} transform={`translate(805 ${433 + index * 14})`}>
-              <rect width="9" height="9" fill={color} opacity="0.9" />
-              <text x="15" y="8" className="fill-white/90 text-[10px]">
-                {label}
-              </text>
-            </g>
-          ))}
-          <text x="852" y="495" className="fill-white/64 text-[11px]">
-            底图：NASA Blue Marble
-          </text>
         </g>
       </svg>
 
@@ -731,8 +793,8 @@ function RegionDossier({
   const nextRegion = atlasRegions[(selectedIndex + 1) % atlasRegions.length];
   const firstMicrohabitat = region.microhabitats[0] ?? "旱生灌丛";
   const secondMicrohabitat = region.microhabitats[1] ?? "岩坡薄土";
-  const thirdMicrohabitat = region.microhabitats[2] ?? "季节性花期";
-  const stats = regionDossierStats[region.id];
+  const dossier = regionDossiers[region.id];
+  const photos = regionDossierPhotos[region.id];
 
   return (
     <aside
@@ -768,21 +830,21 @@ function RegionDossier({
           <p className="mt-3 text-sm font-semibold leading-6 text-[#34423c]">{region.summary}</p>
         </header>
 
-        <RegionPhoto region={region} />
+        <RegionPhotoCarousel key={region.id} photos={photos} regionTitle={region.title} />
 
-        <dl className="grid grid-cols-3 border-y border-[#d7dbd5] py-2">
-          <MetricTile label="面积（约）" value={stats.area} />
-          <MetricTile label="主要气候类型" value={stats.climateType} />
-          <MetricTile label="典型海拔" value={stats.elevation} />
+        <dl className="grid border-y border-[#d7dbd5] py-2 sm:grid-cols-3">
+          <MetricTile label="代表面积" value={dossier.extent} />
+          <MetricTile label="气候类型" value={dossier.climateType} />
+          <MetricTile label="典型海拔" value={dossier.elevation} />
         </dl>
 
         <section className="grid gap-2">
           <h3 className="text-sm font-semibold text-[#1f2d28]">气候</h3>
           <p className="line-clamp-1 text-sm leading-5 text-[#52615a]">{region.climate}</p>
           <div className="grid border border-[#d7dbd5] bg-white/68 sm:grid-cols-3 [&>div]:py-1">
-            <DataChip icon={<RainIcon />} label="年均降水" value={stats.rainfall} />
-            <DataChip icon={<ThermometerIcon />} label="最暖月均温" value={stats.warmMonth} />
-            <DataChip icon={<ThermometerIcon />} label="最冷月均温" value={stats.coolMonth} />
+            <DataChip icon={<RainIcon />} label="典型年降水" value={dossier.rainfall} />
+            <DataChip icon={<ThermometerIcon />} label="暖季均温" value={dossier.warmMonth} />
+            <DataChip icon={<ThermometerIcon />} label="冷季均温" value={dossier.coolMonth} />
           </div>
         </section>
 
@@ -801,13 +863,16 @@ function RegionDossier({
           <h3 className="text-sm font-semibold text-[#1f2d28]">识别线索</h3>
           <p className="line-clamp-1 text-sm leading-5 text-[#52615a]">{region.signature}</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <TraitChip icon={<SparkIcon />}>多刺灌木</TraitChip>
-            <TraitChip icon={<FlowerIcon />}>多肉轴物</TraitChip>
-            <TraitChip icon={<RockIcon />}>小叶/退化叶</TraitChip>
-            <TraitChip icon={<SparkIcon />}>{thirdMicrohabitat}</TraitChip>
+            <TraitChip icon={<SparkIcon />}>{dossier.traits[0]}</TraitChip>
+            <TraitChip icon={<FlowerIcon />}>{dossier.traits[1]}</TraitChip>
+            <TraitChip icon={<RockIcon />}>{dossier.traits[2]}</TraitChip>
+            <TraitChip icon={<SparkIcon />}>{dossier.traits[3]}</TraitChip>
           </div>
         </section>
 
+        <p className="border-t border-[#d7dbd5] pt-2 text-[11px] leading-5 text-[#6b746f]">
+          依据：{dossier.basis}。代表面积按 RESOLVE Ecoregions 2017 的 ecoregion_area_km2 合计取整；气候为典型范围，非全域平均。
+        </p>
       </div>
 
       <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_48px] gap-3 border-t border-[#d7dbd5] bg-[#fbfaf4] px-4 py-3 sm:px-5">

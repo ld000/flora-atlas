@@ -1,3 +1,5 @@
+import { ecoregionRings } from "./ecoregion-rings";
+
 export type AtlasView = "families" | "genera" | "regions";
 export type DetailView = "genera" | "regions";
 
@@ -136,10 +138,10 @@ const g = (
 type GeoPoint = [number, number];
 
 const mapFrame = {
-  left: 50,
-  top: 44,
-  width: 860,
-  height: 432,
+  left: 0,
+  top: 0,
+  width: 960,
+  height: 520,
 } as const;
 
 function mapNumber(value: number) {
@@ -171,12 +173,25 @@ function smoothGeoRing(points: GeoPoint[]) {
   return `${commands.join(" ")}Z`;
 }
 
-function geoMap(rings: GeoPoint[][], label: GeoPoint, marker: GeoPoint) {
+function linearGeoRing(points: GeoPoint[]) {
+  const projected = points.map(projectGeo);
+  const [startX, startY] = projected[0];
+  const commands = [`M${startX} ${startY}`];
+
+  for (const [x, y] of projected.slice(1)) {
+    commands.push(`L${x} ${y}`);
+  }
+
+  return `${commands.join(" ")}Z`;
+}
+
+function geoMap(rings: GeoPoint[][], label: GeoPoint, marker: GeoPoint, lineStyle: "smooth" | "linear" = "smooth") {
   const [labelX, labelY] = projectGeo(label);
   const [markerX, markerY] = projectGeo(marker);
+  const ringPath = lineStyle === "linear" ? linearGeoRing : smoothGeoRing;
 
   return {
-    path: rings.map(smoothGeoRing).join(" "),
+    path: rings.map(ringPath).join(" "),
     labelX,
     labelY,
     markerX,
@@ -781,7 +796,7 @@ export const atlasRegions: AtlasRegion[] = [
     microhabitats: ["索诺兰-奇瓦瓦荒漠", "北美荒漠灌丛", "北美砂砾坡", "美洲荒漠坡地"],
     familySlugs: ["cactaceae", "asparagaceae", "fouquieriaceae", "zygophyllaceae", "boraginaceae", "loasaceae", "cucurbitaceae"],
     speciesIds: ["carnegiea-gigantea", "cylindropuntia-bigelovii", "ferocactus-wislizeni"],
-    map: geoMap([[[-126, 42], [-116, 46], [-100, 40], [-96, 29], [-106, 24], [-121, 28], [-128, 35]]], [-116, 45], [-112, 34]),
+    map: geoMap(ecoregionRings.northAmerica, [-115, 38], [-112, 34], "linear"),
   },
   {
     id: "mexico-central-america",
@@ -802,7 +817,7 @@ export const atlasRegions: AtlasRegion[] = [
       "lophophora-williamsii",
       "selenicereus-undatus",
     ],
-    map: geoMap([[[-116, 31], [-101, 30], [-86, 21], [-78, 10], [-90, 7], [-104, 15], [-113, 23]]], [-94, 25], [-100, 18]),
+    map: geoMap(ecoregionRings.mexicoCentralAmerica, [-99, 30], [-101, 20], "linear"),
   },
   {
     id: "south-america",
@@ -815,7 +830,7 @@ export const atlasRegions: AtlasRegion[] = [
     microhabitats: ["南美干谷", "南美海岸雾漠", "南美海岸干地", "干旱河床砂砾坡"],
     familySlugs: ["cactaceae", "solanaceae", "boraginaceae", "asteraceae"],
     speciesIds: ["gymnocalycium-monvillei"],
-    map: geoMap([[[-82, 3], [-73, -10], [-69, -25], [-61, -43], [-70, -53], [-77, -35], [-80, -15]]], [-64, -28], [-69, -24]),
+    map: geoMap(ecoregionRings.southAmerica, [-67, -30], [-70, -24], "linear"),
   },
   {
     id: "southern-africa",
@@ -828,7 +843,7 @@ export const atlasRegions: AtlasRegion[] = [
     microhabitats: ["南非石英砾地", "纳马夸兰冬雨区", "纳米布雾润海岸", "卡鲁岩坡"],
     familySlugs: ["aizoaceae", "asphodelaceae", "crassulaceae", "anacampserotaceae", "geraniaceae", "welwitschiaceae", "apocynaceae"],
     speciesIds: [],
-    map: geoMap([[[12, -20], [27, -19], [34, -28], [29, -35], [17, -35], [10, -29]]], [29, -36], [23, -29]),
+    map: geoMap(ecoregionRings.southernAfrica, [28, -35], [23, -29], "linear"),
   },
   {
     id: "east-africa-arabia",
@@ -841,7 +856,7 @@ export const atlasRegions: AtlasRegion[] = [
     microhabitats: ["东非-阿拉伯旱灌丛", "撒哈拉-阿拉伯旱地", "东非-阿拉伯干旱林", "岩坡稀树草地"],
     familySlugs: ["euphorbiaceae", "apocynaceae", "burseraceae", "cucurbitaceae", "zygophyllaceae", "brassicaceae", "vitaceae"],
     speciesIds: [],
-    map: geoMap([[[-17, 32], [14, 35], [42, 32], [61, 24], [55, 8], [44, -4], [30, 2], [18, 14], [-5, 18]]], [45, 18], [44, 14]),
+    map: geoMap(ecoregionRings.eastAfricaArabia, [47, 18], [44, 14], "linear"),
   },
   {
     id: "madagascar-socotra",
@@ -854,7 +869,7 @@ export const atlasRegions: AtlasRegion[] = [
     microhabitats: ["马达加斯加西南刺林", "马达加斯加干林", "马达加斯加季节性干林", "索科特拉岛干林"],
     familySlugs: ["didiereaceae", "euphorbiaceae", "apocynaceae", "crassulaceae", "burseraceae", "cucurbitaceae", "vitaceae"],
     speciesIds: ["rhipsalis-baccifera"],
-    map: geoMap([[[43, -12], [50, -15], [51, -25], [45, -27], [42, -20]], [[52, 13], [55, 13], [55, 11], [52, 11]]], [61, -21], [47, -20]),
+    map: geoMap(ecoregionRings.madagascarSocotra, [61, -21], [47, -20], "linear"),
   },
   {
     id: "central-asia-china",
@@ -867,7 +882,7 @@ export const atlasRegions: AtlasRegion[] = [
     microhabitats: ["中亚盐碱沙地", "中国西北戈壁", "中国西北绿洲边缘", "中亚山前冲积扇"],
     familySlugs: ["amaranthaceae", "nitrariaceae", "tamaricaceae", "plumbaginaceae", "polygonaceae", "fabaceae", "zygophyllaceae"],
     speciesIds: [],
-    map: geoMap([[[39, 48], [64, 53], [100, 47], [119, 39], [101, 32], [70, 33], [48, 38]]], [105, 50], [88, 42]),
+    map: geoMap(ecoregionRings.centralAsiaChina, [103, 48], [88, 42], "linear"),
   },
   {
     id: "mediterranean-coasts",
@@ -880,7 +895,7 @@ export const atlasRegions: AtlasRegion[] = [
     microhabitats: ["海岸沙地", "海岸盐沼沙地", "干热路缘", "沙质扰动地", "地中海石灰岩坡"],
     familySlugs: ["poaceae", "portulacaceae", "frankeniaceae", "plantaginaceae", "brassicaceae", "nyctaginaceae", "convolvulaceae", "plumbaginaceae"],
     speciesIds: ["opuntia-ficus-indica"],
-    map: geoMap([[[-10, 44], [8, 46], [36, 42], [43, 35], [25, 31], [-6, 35]]], [10, 49], [20, 38]),
+    map: geoMap(ecoregionRings.mediterraneanCoasts, [12, 47], [20, 38], "linear"),
   },
 ];
 
