@@ -10,7 +10,8 @@ Project-specific memory for `/Users/d/code/flora-atlas`. Keep detailed Flora Atl
 - Homepage `区域档案` uses representative ecological-region data, not administrative or full geographic areas. The dossier metric is now `代表面积`, rounded from RESOLVE Ecoregions 2017 `ecoregion_area_km2` for named representative ecoregions, with a visible note that climate values are typical ranges rather than whole-region averages.
 - Homepage `区域档案` photos now use per-region real-photo carousels sourced from Wikimedia Commons: 10 photos per atlas region, visible credit/license links in the caption, automatic playback with hover/focus pause, and no mini map overlay on top of the image.
 - Homepage interaction is region-first and in-page: clicking/tapping/keyboard-activating a map region or rail item selects and expands that region on the homepage. Routing to `/regions/[id]` happens only through the explicit `进入地区页` CTA.
-- Detail drilldown uses real Next routes: `/families/[slug]`, `/regions/[id]`, and `/species/[id]`. Family, region, and species detail routes are statically generated.
+- Detail drilldown uses real Next routes: `/families/[slug]`, `/genera/[slug]`, `/regions/[id]`, and `/species/[id]`. Family, genus, region, and species detail routes are statically generated.
+- The first complete genus-to-plant sample is `墨西哥与中美干灌丛 -> 仙人掌科 -> 星球属 Astrophytum -> 鸾凤玉 Astrophytum myriostigma`; use it as the reference pattern for future genus pages.
 - The 13 Cactaceae species images live under `public/species/` and use a natural-history botanical plate style.
 
 ## Map Preferences
@@ -26,6 +27,7 @@ Project-specific memory for `/Users/d/code/flora-atlas`. Keep detailed Flora Atl
 - The homepage map should use a land mask so region overlay color is clipped to real land instead of painting across ocean. Keep this mask-based approach when polishing visible selection areas.
 - The homepage satellite layer, region overlays, grid, mini map, and masks must share the same full `960x520` coordinate frame. Do not return to the old inset projection (`left:50 top:44 width:860 height:432`) because it visibly shifts the color blocks away from the satellite land.
 - The current homepage overlay clipping uses `public/world-map-land-mask.png`, a transparent mask derived from the satellite raster itself, so the visible color edges follow the displayed coastline rather than a separately scaled outline image.
+- In homepage outline mode, render `/world-map-base.svg` inside the same `960x520` SVG coordinate layer as the region overlays with `preserveAspectRatio="none"`; do not render it as a separate `next/image` background, because the SVG document can preserve its own aspect ratio and make color blocks look shifted.
 - Avoid heavy white oval/hand-drawn active outlines on region overlays. Active selection should read through the land-clipped translucent color plus marker/label state.
 - The current satellite asset is `public/world-map-satellite-hd.webp`, generated from NASA Blue Marble Next Generation with Topography and Bathymetry July imagery, then locally processed into a clearer, paler WebP.
 
@@ -43,6 +45,7 @@ Project-specific memory for `/Users/d/code/flora-atlas`. Keep detailed Flora Atl
 - 2026-06-02: Corrected homepage region dossier data after audit: replaced misleading hand-entered area values with representative RESOLVE 2017 ecoregion-area sums, renamed labels to `代表面积` / `典型年降水`, added per-region basis notes and region-specific recognition traits, and made mobile metrics stack so long climate labels are not truncated.
 - 2026-06-02: Replaced the shared generated dossier landscape with per-region Wikimedia Commons real-photo carousels, added 24 credited image assets under `public/region-dossiers/`, and removed the photo mini map overlay.
 - 2026-06-02: Expanded the homepage dossier carousels from 3 to 10 real photos per region, bringing `public/region-dossiers/` and `credits.json` to 80 credited Commons images, and added automatic carousel playback with manual controls.
+- 2026-06-02: Added genus routes and a complete 星球属 / 鸾凤玉 drilldown sample, surfaced region family/genus clues on the homepage map and dossier, fixed homepage layer/back-map click behavior, and aligned outline-mode map color blocks by drawing the outline base in the same SVG coordinate layer as overlays.
 - 2026-05-31: Expanded taxonomy content into 35 families and added Cactaceae representative species including naming notes for cases like 金琥, 火龙果, and 碧岩玉.
 - 2026-05-31: Generated and wired 13 natural-history botanical plate style PNG images for Cactaceae species under `public/species/`.
 - 2026-05-31: After the user rejected the species-first interaction, redesigned the atlas into a region/family drilldown workbench, then simplified the homepage so lower reference/specimen/archive sections no longer appear before drilling down.

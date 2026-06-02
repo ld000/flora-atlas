@@ -1,11 +1,13 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEventHandler, type ReactNode } from "react";
-import { atlasRegions, cactusSpecies, type AtlasRegion, type RegionId } from "./atlas-data";
-import { defaultRegionId, regionHref } from "./atlas-model";
+import { atlasRegions, cactusSpecies, familyGroups, type AtlasRegion, type RegionId } from "./atlas-data";
 import { regionDossierPhotos, type RegionDossierPhoto } from "./region-dossier-photos";
 
+const defaultHomeRegionId: RegionId = "mexico-central-america";
+const familyLabelBySlug = new Map(familyGroups.flatMap((group) => group.families.map((family) => [family.slug, family.common] as const)));
 const regionMapStyles: Record<RegionId, { label: string; fill: string; stroke: string; soft: string }> = {
   "north-america": {
     label: "北美荒漠与山麓",
@@ -153,6 +155,20 @@ const regionDossiers: Record<
 };
 
 const regionById = new Map(atlasRegions.map((region) => [region.id, region]));
+const speciesById = new Map(cactusSpecies.map((species) => [species.id, species]));
+
+function regionHref(id: RegionId) {
+  return `/regions/${id}`;
+}
+
+function getRegionFamilyLabels(region: AtlasRegion) {
+  return region.familySlugs.map((slug) => familyLabelBySlug.get(slug) ?? slug);
+}
+
+function getFeaturedSpeciesForRegion(region: AtlasRegion) {
+  const featuredId = region.id === "mexico-central-america" ? "astrophytum-myriostigma" : region.speciesIds[0];
+  return featuredId ? speciesById.get(featuredId) : undefined;
+}
 const homeMapZoomScales = [1, 1.12, 1.26] as const;
 type HomeMapLayer = "terrain" | "outline";
 
@@ -507,6 +523,9 @@ function InteractiveHomeMap({
   const zoomScale = homeMapZoomScales[zoomLevel] ?? 1;
   const zoomTransform = `translate(${480 - 480 * zoomScale} ${260 - 260 * zoomScale}) scale(${zoomScale})`;
   const showingTerrain = mapLayer === "terrain";
+  const selectedRegion = regionById.get(selectedRegionId) ?? atlasRegions[0];
+  const selectedFamilies = getRegionFamilyLabels(selectedRegion);
+  const selectedSpecies = selectedRegion.speciesIds.map((id) => speciesById.get(id)).filter((item) => Boolean(item));
 
   return (
     <div className="relative aspect-[1100/759] h-full min-h-[340px] overflow-hidden bg-[#ebe9df] lg:aspect-auto lg:min-h-0">
@@ -514,28 +533,30 @@ function InteractiveHomeMap({
         className="absolute inset-[17px] z-0 overflow-hidden border border-[#c7cec7] bg-[#153d3d]"
         style={{ transform: `scale(${zoomScale})`, transformOrigin: "center" }}
       >
-        <Image
-          src={showingTerrain ? "/world-map-satellite-hd.webp" : "/world-map-base.svg"}
-          alt=""
-          width={2400}
-          height={1300}
-          priority
-          unoptimized
-          sizes="(min-width: 1024px) 1067px, 100vw"
-          className={`h-full w-full object-fill ${showingTerrain ? "" : "bg-[#153d3d] opacity-90"}`}
-        />
+        {showingTerrain ? (
+          <Image
+            src="/world-map-satellite-hd.webp"
+            alt=""
+            width={2400}
+            height={1300}
+            priority
+            unoptimized
+            sizes="(min-width: 1024px) 1067px, 100vw"
+            className="h-full w-full object-fill"
+          />
+        ) : null}
       </div>
-      <div className="absolute left-[31px] top-[31px] z-20">
+      <div className="pointer-events-auto absolute left-[31px] top-[31px] z-30">
         <button
           type="button"
           title={showingTerrain ? "切换为轮廓底图" : "切换为地形底图"}
           aria-label={showingTerrain ? "切换为轮廓底图" : "切换为地形底图"}
           aria-pressed={showingTerrain}
           onClick={() => setMapLayer((current) => (current === "terrain" ? "outline" : "terrain"))}
-          className="inline-flex h-9 items-center gap-2 border border-[#cbd3cc] bg-[#faf9f2]/92 px-3 text-xs font-semibold text-[#25342e] shadow-sm transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285b47]"
+          className="inline-flex h-9 items-center gap-2 border border-[#cbd3cc] bg-[#faf9f2]/96 px-3 text-xs font-semibold text-[#25342e] shadow-sm transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285b47]"
         >
           <LayerIcon />
-          图层
+          {showingTerrain ? "地形" : "轮廓"}
           <ChevronIcon direction="right" />
         </button>
       </div>
@@ -568,9 +589,6 @@ function InteractiveHomeMap({
         className="absolute inset-[17px] z-10 block h-[calc(100%-34px)] w-[calc(100%-34px)]"
       >
         <defs>
-          <filter id="home-map-soften">
-            <feGaussianBlur stdDeviation="0.35" />
-          </filter>
           <mask id="home-map-land-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="960" height="520" style={{ maskType: "alpha" }}>
             <image href="/world-map-land-mask.png" x="0" y="0" width="960" height="520" preserveAspectRatio="none" />
           </mask>
@@ -585,8 +603,7 @@ function InteractiveHomeMap({
               width="960"
               height="520"
               preserveAspectRatio="none"
-              opacity="0.76"
-              filter="url(#home-map-soften)"
+              opacity="0.9"
               className="pointer-events-none"
             />
           ) : null}
@@ -603,25 +620,10 @@ function InteractiveHomeMap({
           {atlasRegions.map((region) => {
             const active = region.id === selectedRegionId;
             const style = regionMapStyles[region.id];
+            const selectRegion = () => onRegionSelect(region.id);
 
             return (
-              <g
-                key={region.id}
-                role="button"
-                tabIndex={0}
-                aria-label={`选择${region.title}`}
-                aria-pressed={active}
-                data-region-id={region.id}
-                data-selected={active ? "true" : "false"}
-                className="group cursor-pointer outline-none"
-                onClick={() => onRegionSelect(region.id)}
-                onKeyDown={(event) => {
-                  if (event.key === " " || event.key === "Enter") {
-                    event.preventDefault();
-                    onRegionSelect(region.id);
-                  }
-                }}
-              >
+              <g key={region.id} className="group cursor-pointer outline-none" pointerEvents="all">
                 <g mask="url(#home-map-land-mask)">
                   <path
                     d={region.map.path}
@@ -629,7 +631,9 @@ function InteractiveHomeMap({
                     fillRule="nonzero"
                     stroke="none"
                     opacity={active ? 0.98 : 0.34}
-                    className="pointer-events-none transition duration-200 group-hover:opacity-[0.64] group-focus-visible:opacity-[0.72]"
+                    pointerEvents="visiblePainted"
+                    className="transition duration-200 group-hover:opacity-[0.64] group-focus-within:opacity-[0.72]"
+                    onClick={selectRegion}
                   />
                   <path
                     d={region.map.path}
@@ -639,7 +643,7 @@ function InteractiveHomeMap({
                     strokeLinejoin="round"
                     strokeWidth={active ? 5.2 : 1.1}
                     opacity={active ? 0.98 : 0.45}
-                    className="pointer-events-none transition duration-200 group-hover:opacity-75 group-focus-visible:opacity-80"
+                    className="pointer-events-none transition duration-200 group-hover:opacity-75 group-focus-within:opacity-80"
                   />
                   <path
                     d={region.map.path}
@@ -660,7 +664,8 @@ function InteractiveHomeMap({
                   opacity={active ? 0.96 : 0.72}
                   stroke={active ? "#fff5c5" : "#26342f"}
                   strokeWidth={active ? 2.4 : 0.9}
-                  className="transition group-hover:opacity-100 group-focus-visible:opacity-100"
+                  className="transition group-hover:opacity-100 group-focus-within:opacity-100"
+                  onClick={selectRegion}
                 />
                 <circle
                   cx={region.map.markerX}
@@ -673,15 +678,44 @@ function InteractiveHomeMap({
                   d={region.map.path}
                   fill="rgba(255,255,255,0.001)"
                   fillRule="nonzero"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`选择${region.title}`}
+                  aria-pressed={active}
+                  data-region-id={region.id}
+                  data-selected={active ? "true" : "false"}
                   stroke="transparent"
                   strokeWidth="3"
-                  className="transition group-hover:fill-white/[0.05] group-focus-visible:fill-white/[0.08] group-focus-visible:stroke-white/70"
+                  pointerEvents="all"
+                  className="outline-none transition group-hover:fill-white/[0.05] focus-visible:fill-white/[0.08] focus-visible:stroke-white/70"
+                  onClick={selectRegion}
+                  onKeyDown={(event) => {
+                    if (event.key === " " || event.key === "Enter") {
+                      event.preventDefault();
+                      selectRegion();
+                    }
+                  }}
                 />
               </g>
             );
           })}
         </g>
       </svg>
+
+      <div className="pointer-events-none absolute bottom-[31px] right-[31px] z-20 hidden max-w-[330px] border border-[#cbd3cc] bg-[#faf9f2]/94 px-3 py-2 text-[#25342e] shadow-sm backdrop-blur md:block">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[11px] font-semibold text-[#52635b]">选区科属</span>
+          <span className="font-mono text-[10px] text-[#6b746f]">{selectedFamilies.length} 科 / {selectedSpecies.length} 详种</span>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {selectedFamilies.slice(0, 5).map((family) => (
+            <span key={family} className="border border-[#d8ddd6] bg-white/78 px-2 py-1 text-[11px] font-semibold text-[#34423c]">
+              {family}
+            </span>
+          ))}
+          {selectedFamilies.length > 5 ? <span className="px-1 py-1 text-[11px] text-[#6b746f]">+{selectedFamilies.length - 5}</span> : null}
+        </div>
+      </div>
 
       <div className="absolute bottom-[56px] left-[31px] z-20 grid overflow-hidden border border-[#cbd3cc] bg-[#faf9f2]/92 text-[#25342e] shadow-sm">
         <SurfaceButton
@@ -795,6 +829,8 @@ function RegionDossier({
   const secondMicrohabitat = region.microhabitats[1] ?? "岩坡薄土";
   const dossier = regionDossiers[region.id];
   const photos = regionDossierPhotos[region.id];
+  const familyLabels = getRegionFamilyLabels(region);
+  const featuredSpecies = getFeaturedSpeciesForRegion(region);
 
   return (
     <aside
@@ -838,6 +874,28 @@ function RegionDossier({
           <MetricTile label="典型海拔" value={dossier.elevation} />
         </dl>
 
+        <section className="grid gap-2 border-b border-[#d7dbd5] pb-2">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-[#1f2d28]">科属线索</h3>
+            <span className="font-mono text-[11px] text-[#6b746f]">{familyLabels.length} 科 / {region.speciesIds.length} 详种</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {familyLabels.slice(0, 6).map((family) => (
+              <span key={family} className="border border-[#dde1da] bg-white px-2 py-1 text-xs font-semibold text-[#34423c]">
+                {family}
+              </span>
+            ))}
+            {familyLabels.length > 6 ? <span className="px-1 py-1 text-xs text-[#6b746f]">+{familyLabels.length - 6}</span> : null}
+          </div>
+          {featuredSpecies ? (
+            <p className="text-xs leading-5 text-[#52615a]">
+              地区页样板：仙人掌科 {"->"} 星球属 {"->"} <span className="font-semibold text-[#26342f]">{featuredSpecies.zh}</span>
+            </p>
+          ) : (
+            <p className="text-xs leading-5 text-[#52615a]">地区页会继续展开科与属；此地区暂未补完整植物详页。</p>
+          )}
+        </section>
+
         <section className="grid gap-2">
           <h3 className="text-sm font-semibold text-[#1f2d28]">气候</h3>
           <p className="line-clamp-1 text-sm leading-5 text-[#52615a]">{region.climate}</p>
@@ -876,30 +934,42 @@ function RegionDossier({
       </div>
 
       <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_48px] gap-3 border-t border-[#d7dbd5] bg-[#fbfaf4] px-4 py-3 sm:px-5">
-        <a
+        <Link
           href={regionHref(region.id)}
           className="inline-flex h-11 items-center justify-center border border-[#285b47] bg-[#285b47] px-4 text-sm font-semibold text-white transition hover:bg-[#214a3b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285b47]"
         >
           进入地区页
-        </a>
-        <a
+        </Link>
+        <Link
           href={regionHref(region.id)}
           aria-label={`打开${region.title}地区页`}
           className="grid h-11 place-items-center border border-[#d7dbd5] bg-white text-[#26342f] transition hover:border-[#285b47] hover:text-[#285b47] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285b47]"
         >
           <OpenIcon />
-        </a>
+        </Link>
       </div>
     </aside>
   );
 }
 
 export function AtlasHomeClient() {
-  const [selectedRegionId, setSelectedRegionId] = useState<RegionId>(defaultRegionId);
+  const [selectedRegionId, setSelectedRegionId] = useState<RegionId>(defaultHomeRegionId);
+  const [mapInstance, setMapInstance] = useState(0);
   const mapRef = useRef<HTMLDivElement | null>(null);
   const dossierRef = useRef<HTMLDivElement | null>(null);
   const selectedRegion = useMemo(() => regionById.get(selectedRegionId) ?? atlasRegions[0], [selectedRegionId]);
   const selectedIndex = atlasRegions.findIndex((region) => region.id === selectedRegion.id);
+
+  useEffect(() => {
+    function restoreMapHitTargets(event: PageTransitionEvent) {
+      if (event.persisted) {
+        setMapInstance((current) => current + 1);
+      }
+    }
+
+    window.addEventListener("pageshow", restoreMapHitTargets);
+    return () => window.removeEventListener("pageshow", restoreMapHitTargets);
+  }, []);
 
   function handleRegionSelect(regionId: RegionId) {
     setSelectedRegionId(regionId);
@@ -926,7 +996,7 @@ export function AtlasHomeClient() {
           tabIndex={-1}
           className="min-w-0 p-4 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-6px] focus-visible:outline-[#285b47] sm:p-5 lg:min-h-0 lg:pb-[23px] lg:pl-[25px] lg:pr-[10px] lg:pt-[26px]"
         >
-          <InteractiveHomeMap selectedRegionId={selectedRegion.id} onRegionSelect={handleRegionSelect} />
+          <InteractiveHomeMap key={mapInstance} selectedRegionId={selectedRegion.id} onRegionSelect={handleRegionSelect} />
         </div>
         <div ref={dossierRef} className="min-w-0 lg:min-h-0">
           <RegionDossier

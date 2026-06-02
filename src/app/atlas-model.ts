@@ -6,6 +6,7 @@ import {
   type AtlasRegion,
   type CactusSpecies,
   type FamilyEntry,
+  type GenusProfile,
   type RegionId,
   type SpeciesDetail,
 } from "./atlas-data";
@@ -23,9 +24,18 @@ export type SpeciesItem = {
   detail: SpeciesDetail;
 };
 
+export type GenusRecord = {
+  genus: GenusProfile;
+  slug: string;
+  family: FamilyEntry;
+  groupId: string;
+  groupTitle: string;
+};
+
 export type ReturnTarget =
   | { mode: "family"; familySlug: string }
-  | { mode: "region"; regionId: RegionId };
+  | { mode: "region"; regionId: RegionId }
+  | { mode: "genus"; genusSlug: string };
 
 export const defaultFamilySlug = "cactaceae";
 export const defaultRegionId: RegionId = "mexico-central-america";
@@ -39,6 +49,20 @@ export const allFamilies: FamilyRecord[] = familyGroups.flatMap((group) =>
 );
 
 export const allGeneraCount = allFamilies.reduce((total, item) => total + item.family.genera.length, 0);
+
+export function genusSlug(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+}
+
+export const allGenera: GenusRecord[] = allFamilies.flatMap((record) =>
+  record.family.genera.map((genus) => ({
+    genus,
+    slug: genusSlug(genus.name),
+    family: record.family,
+    groupId: record.groupId,
+    groupTitle: record.groupTitle,
+  })),
+);
 
 export const speciesItems: SpeciesItem[] = cactusSpecies.map((species) => ({
   species,
@@ -67,6 +91,10 @@ export function speciesHref(id: string) {
   return `/species/${id}`;
 }
 
+export function genusHref(slug: string) {
+  return `/genera/${slug}`;
+}
+
 export function getFamilyRecord(slug: string) {
   return allFamilies.find((item) => item.family.slug === slug);
 }
@@ -87,10 +115,23 @@ export function getSpeciesItem(id: string) {
   return speciesItems.find((item) => item.species.id === id);
 }
 
+export function getGenusRecord(slug: string) {
+  return allGenera.find((item) => item.slug === slug);
+}
+
+export function getGenusRecordByName(name: string) {
+  return getGenusRecord(genusSlug(name));
+}
+
 export function resolveReturnTarget(from: string | undefined, speciesId?: string): ReturnTarget {
   if (from?.startsWith("family:")) {
     const familySlug = from.slice("family:".length);
     if (getFamilyRecord(familySlug)) return { mode: "family", familySlug };
+  }
+
+  if (from?.startsWith("genus:")) {
+    const genusSlug = from.slice("genus:".length);
+    if (getGenusRecord(genusSlug)) return { mode: "genus", genusSlug };
   }
 
   if (from?.startsWith("region:")) {
@@ -112,10 +153,13 @@ export function resolveReturnTarget(from: string | undefined, speciesId?: string
 }
 
 export function returnTargetHref(target: ReturnTarget) {
-  return target.mode === "family" ? familyHref(target.familySlug) : regionHref(target.regionId);
+  if (target.mode === "family") return familyHref(target.familySlug);
+  if (target.mode === "genus") return genusHref(target.genusSlug);
+  return regionHref(target.regionId);
 }
 
 export function returnTargetLabel(target: ReturnTarget) {
   if (target.mode === "family") return getFamilyRecordOrDefault(target.familySlug).family.common;
+  if (target.mode === "genus") return getGenusRecord(target.genusSlug)?.genus.zh ?? getGenusRecord(target.genusSlug)?.genus.name ?? "属页";
   return getRegionOrDefault(target.regionId).title;
 }

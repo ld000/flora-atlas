@@ -12,6 +12,18 @@ export type GenusProfile = {
   aliases?: string[];
 };
 
+export type GenusDetail = {
+  summary: string;
+  morphology: string;
+  habitat: string;
+  ecology: string;
+  cultivation: string;
+  taxonomy: string;
+  fieldMarks: string[];
+  featuredSpeciesId: string;
+  drilldownNotes: string[];
+};
+
 export type FamilyEntry = {
   slug: string;
   family: string;
@@ -927,6 +939,29 @@ export const cactusLookalikes = [
   ["番杏科", "看叶体和叶窗", "生石花类是肉质叶储水，没有刺座，常以拟态和叶窗适应干旱。"],
   ["阿福花科 / 天门冬科", "看叶缘和莲座", "芦荟、十二卷、龙舌兰多以叶储水，刺多在叶缘或叶尖。"],
 ] as const;
+
+export const genusDetails: Record<string, GenusDetail> = {
+  astrophytum: {
+    summary: "星球属是墨西哥干旱石灰岩地区的小型仙人掌样板：植株几何感强，常有白色绒点，其中鸾凤玉展示了“无刺也属于仙人掌”的典型反例。",
+    morphology: "植株多为球状到短柱状，棱数少而清楚，俯视常呈星形；表皮上的白色绒点来自微小毛被，可在强光下形成反射层。",
+    habitat: "主要见于墨西哥东北部石灰岩坡地、薄土灌丛和半开阔岩缝，常与低矮灌木、禾草和其他球状仙人掌共享微生境。",
+    ecology: "紧凑球体减少暴晒面积，棱体允许茎部随水分膨缩；白点和短绒毛帮助减弱辐射，并在旱季保护表皮。",
+    cultivation: "栽培上要把“强光、通风、矿质介质、低湿度”放在一起看；长期潮湿比短期干旱更容易造成根颈腐烂。",
+    taxonomy: "Astrophytum 来自“星形植物”的语义，属内常见园艺选育型，但图鉴样板先以原生形态和可稳定识别的 A. myriostigma 为主。",
+    fieldMarks: [
+      "棱体清晰，俯视轮廓常呈星形或多角星形。",
+      "刺可减少到很弱甚至完全无刺，但刺座结构仍然存在。",
+      "表皮白点不是斑纹贴图，而是具有遮光作用的绒毛状结构。",
+      "黄色花从顶部刺座区域开放，能帮助确认它仍属于仙人掌科。",
+    ],
+    featuredSpeciesId: "astrophytum-myriostigma",
+    drilldownNotes: [
+      "地区页用它说明墨西哥石灰岩灌丛中“球状、无刺、白点反光”的形态策略。",
+      "科页用它连接仙人掌科的刺座概念：没有明显刺，也不等于没有刺座。",
+      "物种页继续落到鸾凤玉，验证属级识别线索如何变成单一种的现场特征。",
+    ],
+  },
+};
 
 export const glossary = [
   ["Areole 刺座", "仙人掌科特有的缩短枝结构，刺、绒毛、花和侧枝常从这里发生。"],

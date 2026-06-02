@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AtlasHomeClient } from "./atlas-home-client";
+import { SpeciesReturnLink } from "./species-return-link";
 import {
   adaptations,
   atlasRegions,
@@ -9,26 +10,30 @@ import {
   cactusSpecies,
   classificationNotes,
   familyGroups,
+  genusDetails,
   glossary,
   sources,
   speciesDetails,
   type AtlasRegion,
   type CactusSpecies,
   type FamilyEntry,
+  type GenusProfile,
   type RegionId,
   type SpeciesDetail,
 } from "./atlas-data";
 import {
   defaultRegionId,
   familyHref,
+  genusHref,
+  genusSlug,
   getFamilyRecordOrDefault,
+  getGenusRecordByName,
   regionHref,
-  returnTargetHref,
-  returnTargetLabel,
   speciesByGenus,
   speciesByScientific,
   speciesHref,
   type FamilyRecord,
+  type GenusRecord,
   type ReturnTarget,
   type SpeciesItem,
 } from "./atlas-model";
@@ -351,11 +356,13 @@ export function AtlasHomePage() {
 function Breadcrumbs({
   mode,
   family,
+  genus,
   region,
   species,
 }: {
-  mode: "family" | "region" | "species";
+  mode: "family" | "genus" | "region" | "species";
   family?: FamilyEntry;
+  genus?: GenusProfile;
   region?: AtlasRegion;
   species?: CactusSpecies;
 }) {
@@ -369,6 +376,18 @@ function Breadcrumbs({
           <span>/</span>
           <Link href={familyHref(family.slug)} className="italic transition hover:text-[var(--ink)]">
             {family.family}
+          </Link>
+        </>
+      ) : null}
+      {mode === "genus" && family && genus ? (
+        <>
+          <span>/</span>
+          <Link href={familyHref(family.slug)} className="italic transition hover:text-[var(--ink)]">
+            {family.family}
+          </Link>
+          <span>/</span>
+          <Link href={genusHref(genusSlug(genus.name))} className="italic transition hover:text-[var(--ink)]">
+            {genus.name}
           </Link>
         </>
       ) : null}
@@ -432,14 +451,15 @@ function FamilyLedger({ selectedFamilySlug }: { selectedFamilySlug: string }) {
   );
 }
 
-function SpeciesThumbnail({
-  species,
-}: {
-  species: CactusSpecies;
-}) {
+function withReturnTarget(href: string, from?: string) {
+  if (!from) return href;
+  return `${href}?from=${encodeURIComponent(from)}`;
+}
+
+function SpeciesThumbnail({ species, from }: { species: CactusSpecies; from?: string }) {
   return (
     <Link
-      href={speciesHref(species.id)}
+      href={withReturnTarget(speciesHref(species.id), from)}
       className="grid grid-cols-[72px_1fr] items-center gap-3 border-b border-[var(--line)] py-3 text-left transition hover:bg-white/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink)]"
     >
       <Image
@@ -471,12 +491,17 @@ function GenusRows({
           speciesByGenus.get(genus.name) ??
           genus.examples?.map((example) => speciesByScientific.get(example)).filter((item): item is CactusSpecies => Boolean(item)) ??
           [];
+        const slug = genusSlug(genus.name);
+        const hasDetail = Boolean(genusDetails[slug]);
 
         return (
           <section key={genus.name} className="grid gap-3 border-b border-[var(--line)] px-4 py-4 last:border-b-0 md:grid-cols-[170px_1fr]">
             <div>
-              <h4 className="font-semibold italic text-[var(--ink)]">{genus.name}</h4>
+              <Link href={genusHref(slug)} className="font-semibold italic text-[var(--ink)] underline-offset-4 transition hover:text-[var(--cactus)] hover:underline">
+                {genus.name}
+              </Link>
               <p className="mt-1 text-sm text-[var(--clay)]">{genus.zh}</p>
+              {hasDetail ? <Pill tone="warm">完整属页</Pill> : null}
             </div>
             <div>
               <p className="text-sm leading-6 text-[var(--muted)]">{genus.note}</p>
@@ -495,7 +520,7 @@ function GenusRows({
               {species.length ? (
                 <div className="mt-3 border-t border-[var(--line)]">
                   {species.map((item) => (
-                    <SpeciesThumbnail key={item.id} species={item} />
+                    <SpeciesThumbnail key={item.id} species={item} from={`genus:${slug}`} />
                   ))}
                 </div>
               ) : null}
@@ -593,6 +618,157 @@ function FamilyDetailView({ record }: { record: FamilyRecord }) {
   );
 }
 
+function GenusDetailView({ record }: { record: GenusRecord }) {
+  const { genus, family, groupTitle, slug } = record;
+  const detail = genusDetails[slug];
+  const species =
+    speciesByGenus.get(genus.name) ??
+    genus.examples?.map((example) => speciesByScientific.get(example)).filter((item): item is CactusSpecies => Boolean(item)) ??
+    [];
+  const featuredSpecies = detail?.featuredSpeciesId ? species.find((item) => item.id === detail.featuredSpeciesId) : species[0];
+  const linkedRegions = atlasRegions.filter((region) => {
+    const hasFamily = region.familySlugs.includes(family.slug);
+    const hasSpecies = species.some((item) => region.speciesIds.includes(item.id));
+    return hasFamily && (hasSpecies || genus.regions.some((label) => [...region.microhabitats, region.subtitle, region.summary].join(" ").includes(label)));
+  });
+
+  return (
+    <article className="border border-[var(--line)] bg-[var(--paper)]">
+      <header className="border-b border-[var(--line)] px-5 py-5">
+        <Breadcrumbs mode="genus" family={family} genus={genus} />
+        <div className="mt-4 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div>
+            <p className="text-sm font-semibold text-[var(--clay)]">{genus.zh ?? "属档案"}</p>
+            <h1 className="mt-1 break-words text-4xl font-semibold italic leading-tight text-[var(--ink)]">{genus.name}</h1>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Pill tone="green">{family.common}</Pill>
+            <Pill>{groupTitle}</Pill>
+            <Pill tone={detail ? "warm" : "neutral"}>{detail ? "完整属样板" : "属概览"}</Pill>
+            <Pill tone={species.length ? "blue" : "neutral"}>{species.length ? `${species.length} 个可下钻植物` : "暂无植物详页"}</Pill>
+          </div>
+        </div>
+        <p className="mt-4 max-w-4xl text-base leading-7 text-[var(--muted)]">{detail?.summary ?? genus.note}</p>
+      </header>
+
+      <section className="grid border-b border-[var(--line)] lg:grid-cols-3">
+        <div className="border-b border-[var(--line)] p-4 lg:border-b-0 lg:border-r">
+          <Label>Morphology</Label>
+          <p className="mt-2 text-sm leading-6 text-[var(--ink)]">{detail?.morphology ?? genus.note}</p>
+        </div>
+        <div className="border-b border-[var(--line)] p-4 lg:border-b-0 lg:border-r">
+          <Label>Habitat</Label>
+          <p className="mt-2 text-sm leading-6 text-[var(--ink)]">{detail?.habitat ?? genus.regions.join(" / ")}</p>
+        </div>
+        <div className="p-4">
+          <Label>Ecology</Label>
+          <p className="mt-2 text-sm leading-6 text-[var(--ink)]">{detail?.ecology ?? family.strategy}</p>
+        </div>
+      </section>
+
+      <section className="grid gap-5 px-5 py-5 xl:grid-cols-[minmax(0,0.92fr)_minmax(320px,0.72fr)]">
+        <div>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <Label>Genus diagnosis</Label>
+              <h2 className="mt-1 text-xl font-semibold text-[var(--ink)]">属级识别线索</h2>
+            </div>
+            {genus.aliases?.length ? <Pill>异名：{genus.aliases.join(" / ")}</Pill> : null}
+          </div>
+          <ol className="mt-3 divide-y divide-[var(--line)] border-y border-[var(--line)]">
+            {(detail?.fieldMarks ?? [genus.note]).map((mark, index) => (
+              <li key={mark} className="grid grid-cols-[42px_1fr] gap-3 py-3">
+                <span className="font-mono text-xs text-[var(--cactus)]">{String(index + 1).padStart(2, "0")}</span>
+                <span className="text-sm leading-6 text-[var(--muted)]">{mark}</span>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-5 border border-[var(--line)] bg-white/45 p-4">
+            <Label>Care and names</Label>
+            <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
+              <span className="font-semibold text-[var(--ink)]">栽培：</span>
+              {detail?.cultivation ?? family.strategy}
+            </p>
+            <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
+              <span className="font-semibold text-[var(--ink)]">命名：</span>
+              {detail?.taxonomy ?? family.taxonomyNote ?? `${genus.name} 属位于 ${family.family}。`}
+            </p>
+          </div>
+        </div>
+
+        <aside className="border border-[var(--line)] bg-[#f7f2e8]">
+          <div className="border-b border-[var(--line)] px-4 py-3">
+            <Label>Plant drilldown</Label>
+            <h2 className="mt-1 text-xl font-semibold text-[var(--ink)]">继续到具体植物</h2>
+          </div>
+          {featuredSpecies ? (
+            <div className="p-4">
+              <Link
+                href={withReturnTarget(speciesHref(featuredSpecies.id), `genus:${slug}`)}
+                className="block border border-[var(--line)] bg-white transition hover:bg-[#fbfaf4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              >
+                <Image
+                  src={`/species/${featuredSpecies.id}.png`}
+                  alt={`${featuredSpecies.zh}标本图`}
+                  width={720}
+                  height={540}
+                  sizes="(max-width: 1024px) 100vw, 320px"
+                  className="aspect-[4/3] w-full border-b border-[var(--line)] object-cover"
+                />
+                <span className="block p-3">
+                  <span className="block text-sm font-semibold text-[var(--ink)]">{featuredSpecies.zh}</span>
+                  <span className="mt-1 block text-sm italic text-[var(--muted)]">{featuredSpecies.scientific}</span>
+                  <span className="mt-2 line-clamp-3 block text-xs leading-5 text-[var(--muted)]">{featuredSpecies.identification}</span>
+                </span>
+              </Link>
+              {detail?.drilldownNotes.length ? (
+                <ul className="mt-4 space-y-2 text-xs leading-5 text-[var(--muted)]">
+                  {detail.drilldownNotes.map((note) => (
+                    <li key={note} className="border-l-2 border-[var(--cactus)] pl-2">
+                      {note}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : (
+            <p className="p-4 text-sm leading-6 text-[var(--muted)]">这个属目前只有属级概览，后续会补具体植物样本。</p>
+          )}
+        </aside>
+      </section>
+
+      <section className="grid gap-5 border-t border-[var(--line)] px-5 py-5 xl:grid-cols-2">
+        <div>
+          <Label>Species in this genus</Label>
+          <div className="mt-3 border-y border-[var(--line)]">
+            {species.length ? (
+              species.map((item) => <SpeciesThumbnail key={item.id} species={item} from={`genus:${slug}`} />)
+            ) : (
+              <p className="px-3 py-4 text-sm leading-6 text-[var(--muted)]">暂无完整植物详页。</p>
+            )}
+          </div>
+        </div>
+        <div>
+          <Label>Linked regions</Label>
+          <div className="mt-3 grid gap-2">
+            {linkedRegions.map((region) => (
+              <Link
+                key={region.id}
+                href={regionHref(region.id)}
+                className="border border-[var(--line)] bg-white/45 px-3 py-3 text-left transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink)]"
+              >
+                <span className="block text-sm font-semibold text-[var(--ink)]">{region.title}</span>
+                <span className="mt-1 line-clamp-2 block text-xs leading-5 text-[var(--muted)]">{region.summary}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+    </article>
+  );
+}
+
 function RegionList({ selectedRegionId }: { selectedRegionId: RegionId }) {
   return (
     <aside className="border border-[var(--line)] bg-[#f6f4ec] lg:sticky lg:top-[82px] lg:max-h-[calc(100vh-98px)] lg:overflow-auto">
@@ -638,6 +814,89 @@ function RegionMap({ selectedRegionId }: { selectedRegionId: RegionId }) {
             <span className="font-mono text-xs text-[var(--muted)]">{String(index + 1).padStart(2, "0")}</span>
             <span className="text-sm font-semibold text-[var(--ink)]">{region.title}</span>
             <span className="text-xs text-[var(--mineral)]">{region.familySlugs.length} 科</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function genusSpeciesForRegion(genus: GenusProfile, region: AtlasRegion) {
+  const byGenus = speciesByGenus.get(genus.name) ?? [];
+  const byExamples =
+    genus.examples?.map((example) => speciesByScientific.get(example)).filter((item): item is CactusSpecies => Boolean(item)) ?? [];
+  const species = [...byGenus, ...byExamples].filter((item, index, list) => list.findIndex((candidate) => candidate.id === item.id) === index);
+
+  return species.filter((item) => region.speciesIds.includes(item.id));
+}
+
+function genusMatchesRegion(genus: GenusProfile, region: AtlasRegion) {
+  const regionText = [region.title, region.subtitle, region.summary, region.climate, region.substrate, region.signature, ...region.microhabitats].join(" ");
+
+  return genus.regions.some((label) => regionText.includes(label)) || genusSpeciesForRegion(genus, region).length > 0;
+}
+
+function getRegionFeaturedPath(region: AtlasRegion) {
+  const featuredSpeciesId = region.id === "mexico-central-america" ? "astrophytum-myriostigma" : region.speciesIds[0];
+  const species = featuredSpeciesId ? cactusSpecies.find((item) => item.id === featuredSpeciesId) : undefined;
+  if (!species) return undefined;
+
+  const genusRecord = getGenusRecordByName(species.genus);
+  if (!genusRecord || !region.familySlugs.includes(genusRecord.family.slug)) return undefined;
+
+  return {
+    family: genusRecord.family,
+    genusRecord,
+    species,
+  };
+}
+
+function RegionDrilldownPath({ region }: { region: AtlasRegion }) {
+  const path = getRegionFeaturedPath(region);
+
+  if (!path) {
+    return (
+      <section className="border-t border-[var(--line)] px-5 py-5">
+        <Label>Sample path</Label>
+        <p className="mt-2 text-sm leading-6 text-[var(--muted)]">这个地区目前先停在科/属概览，后续会补一个完整植物样板。</p>
+      </section>
+    );
+  }
+
+  const steps = [
+    { label: "地区", title: region.title, href: regionHref(region.id) },
+    { label: "科", title: path.family.common, href: familyHref(path.family.slug), subtitle: path.family.family },
+    { label: "属", title: path.genusRecord.genus.zh ?? path.genusRecord.genus.name, href: genusHref(path.genusRecord.slug), subtitle: path.genusRecord.genus.name },
+    {
+      label: "植物",
+      title: path.species.zh,
+      href: withReturnTarget(speciesHref(path.species.id), `genus:${path.genusRecord.slug}`),
+      subtitle: path.species.scientific,
+    },
+  ];
+
+  return (
+    <section className="border-t border-[var(--line)] bg-[#f7f2e8] px-5 py-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <Label>Sample path</Label>
+          <h2 className="mt-1 text-xl font-semibold text-[var(--ink)]">地区到具体植物的样板下钻</h2>
+        </div>
+        <Pill tone="warm">已补完整链路</Pill>
+      </div>
+      <div className="mt-4 grid gap-2 lg:grid-cols-4">
+        {steps.map((step, index) => (
+          <Link
+            key={step.label}
+            href={step.href}
+            className="group border border-[var(--line)] bg-white/72 px-3 py-3 transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink)]"
+          >
+            <span className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--muted)]">{step.label}</span>
+              <span className="font-mono text-xs text-[var(--cactus)]">{String(index + 1).padStart(2, "0")}</span>
+            </span>
+            <span className="mt-2 block text-sm font-semibold leading-5 text-[var(--ink)] group-hover:text-[var(--cactus)]">{step.title}</span>
+            {step.subtitle ? <span className="mt-1 block truncate text-xs italic text-[var(--muted)]">{step.subtitle}</span> : null}
           </Link>
         ))}
       </div>
@@ -693,24 +952,43 @@ function RegionDetailView({ region }: { region: AtlasRegion }) {
         </div>
       </section>
 
+      <RegionDrilldownPath region={region} />
+
       <section className="grid gap-5 border-t border-[var(--line)] px-5 py-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div>
           <Label>Families in this region</Label>
           <div className="mt-3 divide-y divide-[var(--line)] border-y border-[var(--line)]">
-            {families.map(({ family }) => (
-              <Link
-                key={family.slug}
-                href={familyHref(family.slug)}
-                className="grid w-full gap-3 px-3 py-3 text-left transition hover:bg-white/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink)] md:grid-cols-[180px_1fr_auto]"
-              >
-                <span>
-                  <span className="block text-sm font-semibold text-[var(--ink)]">{family.common}</span>
-                  <span className="mt-1 block text-xs italic text-[var(--muted)]">{family.family}</span>
-                </span>
-                <span className="text-sm leading-6 text-[var(--muted)]">{family.trait}</span>
-                <span className="text-xs text-[var(--mineral)]">{family.genera.length} 属</span>
-              </Link>
-            ))}
+            {families.map(({ family }) => {
+              const genera = family.genera.filter((genus) => genusMatchesRegion(genus, region));
+
+              return (
+                <div key={family.slug} className="grid gap-3 px-3 py-3 md:grid-cols-[180px_1fr_auto]">
+                  <Link href={familyHref(family.slug)} className="transition hover:text-[var(--cactus)]">
+                    <span className="block text-sm font-semibold text-[var(--ink)]">{family.common}</span>
+                    <span className="mt-1 block text-xs italic text-[var(--muted)]">{family.family}</span>
+                  </Link>
+                  <div>
+                    <p className="text-sm leading-6 text-[var(--muted)]">{family.trait}</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {(genera.length ? genera : family.genera.slice(0, 3)).slice(0, 5).map((genus) => {
+                        const speciesInRegion = genusSpeciesForRegion(genus, region);
+                        return (
+                          <Link
+                            key={genus.name}
+                            href={genusHref(genusSlug(genus.name))}
+                            className="border border-[var(--line)] bg-white/62 px-2 py-1 text-xs text-[var(--ink)] transition hover:border-[var(--cactus)] hover:text-[var(--cactus)]"
+                          >
+                            {genus.zh ?? genus.name}
+                            {speciesInRegion.length ? ` · ${speciesInRegion[0].zh}` : ""}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <span className="text-xs text-[var(--mineral)]">{genera.length || family.genera.length} 属</span>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -718,7 +996,7 @@ function RegionDetailView({ region }: { region: AtlasRegion }) {
           <Label>Detailed specimens</Label>
           <div className="mt-3 border-y border-[var(--line)]">
             {species.length ? (
-              species.map((item) => <SpeciesThumbnail key={item.id} species={item} />)
+              species.map((item) => <SpeciesThumbnail key={item.id} species={item} from={`region:${region.id}`} />)
             ) : (
               <p className="px-3 py-4 text-sm leading-6 text-[var(--muted)]">
                 这个地区目前没有完整单一品种详页。可以继续查看左侧的科和属，后续再补代表种。
@@ -768,12 +1046,11 @@ function SpeciesDetailPage({ item, returnTarget }: { item: SpeciesItem; returnTa
     <article id={`species-${species.id}`} className="border border-[var(--line)] bg-[var(--paper)]">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
         <Breadcrumbs mode="species" species={species} />
-        <Link
-          href={returnTargetHref(returnTarget)}
+        <SpeciesReturnLink
+          speciesId={species.id}
+          fallbackTarget={returnTarget}
           className="border border-[var(--line)] bg-white/65 px-3 py-2 text-sm font-semibold text-[var(--ink)] transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
-        >
-          返回{returnTargetLabel(returnTarget)}
-        </Link>
+        />
       </header>
 
       <div className="grid lg:grid-cols-[minmax(320px,0.92fr)_minmax(0,1.08fr)]">
@@ -947,6 +1224,17 @@ export function FamilyRoutePage({ record }: { record: FamilyRecord }) {
       <section className="mx-auto grid max-w-7xl gap-5 px-5 py-8 sm:px-8 lg:grid-cols-[340px_minmax(0,1fr)]">
         <FamilyLedger selectedFamilySlug={record.family.slug} />
         <FamilyDetailView record={record} />
+      </section>
+      <ReferenceDesk />
+    </RouteShell>
+  );
+}
+
+export function GenusRoutePage({ record }: { record: GenusRecord }) {
+  return (
+    <RouteShell>
+      <section className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
+        <GenusDetailView record={record} />
       </section>
       <ReferenceDesk />
     </RouteShell>
